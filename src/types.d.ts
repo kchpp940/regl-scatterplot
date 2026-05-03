@@ -10,72 +10,6 @@ type Value = 'value' | 'value2' | 'valueB' | 'valueW' | 'w';
 type DataEncoding = Category | Value;
 type PointDataEncoding = DataEncoding | 'inherit' | 'segment';
 
-// Filter types
-type FilterField = 'x' | 'y' | 'z' | 'w' | 'size' | 'color';
-type FilterType = 'range' | 'category' | 'include' | 'exclude';
-
-interface FilterConditionRange {
-  field: FilterField;
-  type: 'range';
-  min: number;
-  max: number;
-  include?: boolean;
-}
-
-interface FilterConditionCategory {
-  field: FilterField;
-  type: 'category' | 'include' | 'exclude';
-  value?: number;
-  values?: number[];
-}
-
-type FilterCondition = FilterConditionRange | FilterConditionCategory;
-
-interface FilterAggregationBin {
-  min: number;
-  max: number;
-  count: number;
-  category?: number;
-  binIndex?: number;
-}
-
-interface FilterAggregation {
-  bins: FilterAggregationBin[];
-  total: number;
-  field: FilterField;
-  dataType: 'continuous' | 'categorical';
-  min?: number;
-  max?: number;
-  binSize?: number;
-}
-
-interface FilterBBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-interface FilterPreviewStats {
-  count: number;
-  percentage: number;
-  bbox: FilterBBox;
-  aggregations: {
-    x?: FilterAggregation;
-    y?: FilterAggregation;
-    z?: FilterAggregation;
-    w?: FilterAggregation;
-  };
-  currentConditions: FilterCondition[];
-}
-
-interface FilterPreviewResult {
-  indices: number[];
-  stats: FilterPreviewStats | null;
-  conditions: FilterCondition[];
-  cancelled?: boolean;
-}
-
 type KeyAction = 'lasso' | 'rotate' | 'merge';
 type KeyMap = Record<'alt' | 'cmd' | 'ctrl' | 'meta' | 'shift', KeyAction>;
 
@@ -312,16 +246,6 @@ export interface ScatterplotMethodOptions {
   filter: Partial<{
     preventEvent: boolean;
   }>;
-  filterPreview: Partial<{
-    useAsync: boolean;
-    preventEvent: boolean;
-  }>;
-  applyFilter: Partial<{
-    preventEvent: boolean;
-  }>;
-  cancelFilter: Partial<{
-    preventEvent: boolean;
-  }>;
   preventEvent: Partial<{
     preventEvent: boolean;
   }>;
@@ -354,7 +278,6 @@ export type Events = import('pub-sub-es').Event<
   | 'backgroundImageReady'
   | 'deselect'
   | 'unfilter'
-  | 'filterCancel'
   | 'lassoStart'
   | 'transitionStart'
   | 'pointConnectionsDraw',
@@ -373,12 +296,4 @@ export type Events = import('pub-sub-es').Event<
     Pick<Properties, 'camera' | 'xScale' | 'yScale'> & {
       view: Properties['cameraView'];
     }
-  > &
-  import('pub-sub-es').Event<
-    'filterPreview',
-    FilterPreviewResult
-  > &
-  import('pub-sub-es').Event<
-    'filterApply',
-    { points: number[]; stats: FilterPreviewStats | null }
   >;

@@ -16,7 +16,6 @@ const chunks = [
   'multiple-instances',
   'annotations',
   'programmatic-lasso',
-  'filter-preview',
 ];
 
 const pages = Object.fromEntries(
