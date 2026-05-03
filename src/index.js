@@ -131,6 +131,11 @@ import POINT_UPDATE_VS from './point-update.vs';
 import createRenderer from './renderer.js';
 import createSplineCurve from './spline-curve.js';
 import {
+  createFilteredPointIndex,
+  createPointIndex as createPointIndexFromModule,
+} from './state/index-buffer.js';
+import { createStateTexture as createStateTextureFromModule } from './state/state-texture.js';
+import {
   checkReglExtensions as checkSupport,
   clip,
   createRegl,
@@ -1995,49 +2000,16 @@ const createScatterplot = (
   };
 
   const createStateTexture = (newPoints, dataTypes = {}) => {
-    const numNewPoints = newPoints.length;
-    stateTexRes = Math.max(2, Math.ceil(Math.sqrt(numNewPoints)));
-    stateTexEps = 0.5 / stateTexRes;
-    const data = new Float32Array(stateTexRes ** 2 * 4);
-
-    let zIsInts = true;
-    let wIsInts = true;
-
-    let k = 0;
-    let z = 0;
-    let w = 0;
-    for (let i = 0; i < numNewPoints; ++i) {
-      k = i * 4;
-
-      data[k] = newPoints[i][0]; // x
-      data[k + 1] = newPoints[i][1]; // y
-
-      z = newPoints[i][2] || 0;
-      w = newPoints[i][3] || 0;
-
-      data[k + 2] = z; // z: value 1
-      data[k + 3] = w; // w: value 2
-      zIsInts &&= Number.isInteger(z);
-      wIsInts &&= Number.isInteger(w);
-    }
-
-    if (dataTypes.z && VALUE_ZW_DATA_TYPES.includes(dataTypes.z)) {
-      valueZDataType = dataTypes.z;
-    } else {
-      valueZDataType = zIsInts ? CATEGORICAL : CONTINUOUS;
-    }
-
-    if (dataTypes.w && VALUE_ZW_DATA_TYPES.includes(dataTypes.w)) {
-      valueWDataType = dataTypes.w;
-    } else {
-      valueWDataType = wIsInts ? CATEGORICAL : CONTINUOUS;
-    }
-
-    return renderer.regl.texture({
-      data,
-      shape: [stateTexRes, stateTexRes, 4],
-      type: 'float',
-    });
+    const result = createStateTextureFromModule(
+      renderer.regl,
+      newPoints,
+      dataTypes,
+    );
+    stateTexRes = result.stateTexRes;
+    stateTexEps = result.stateTexEps;
+    valueZDataType = result.valueZDataType;
+    valueWDataType = result.valueWDataType;
+    return result.texture;
   };
 
   const cachePoints = (newPoints, dataTypes = {}) => {
@@ -2341,7 +2313,9 @@ const createScatterplot = (
   const unfilter = ({ preventEvent = false } = {}) => {
     isPointsFiltered = false;
     filteredPointsSet.clear();
-    normalPointsIndexBuffer.subdata(createPointIndex(numPoints));
+    normalPointsIndexBuffer.subdata(
+      createPointIndexFromModule(numPoints, stateTexRes),
+    );
 
     return new Promise((resolve) => {
       const finish = () => {
@@ -2383,7 +2357,6 @@ const createScatterplot = (
 
     const pointIdxsArray = Array.isArray(pointIdxs) ? pointIdxs : [pointIdxs];
     const filteredPoints = [];
-    const filteredPointsBuffer = [];
     const filteredSelectedPoints = [];
 
     for (const pointIdx of pointIdxsArray) {
@@ -2402,14 +2375,11 @@ const createScatterplot = (
 
     const sortedFilteredPoints = insertionSort([...filteredPoints]);
 
-    for (const pointIdx of sortedFilteredPoints) {
-      filteredPointsBuffer.push.apply(
-        filteredPointsBuffer,
-        indexToStateTexCoord(pointIdx),
-      );
-    }
+    const filteredPointsBuffer = createFilteredPointIndex(
+      sortedFilteredPoints,
+      stateTexRes,
+    );
 
-    // Update the normal points index buffers
     normalPointsIndexBuffer.subdata(filteredPointsBuffer);
 
     // Update selection
