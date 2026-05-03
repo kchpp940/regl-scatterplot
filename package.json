@@ -33,6 +33,7 @@
     "prestart": "cp scripts/pre-commit .git/hooks/ && chmod +x .git/hooks/pre-commit && echo 'pre-commit hook copied'",
     "start": "vite --port=3000",
     "test": "vitest run",
+    "test:invariants": "vitest run tests/invariants.test.js",
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
