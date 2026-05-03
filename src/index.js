@@ -2058,7 +2058,6 @@ const createScatterplot = (
         options?.preventFilterReset && newPoints.length === numPoints;
 
       numPoints = newPoints.length;
-      numPointsInView = numPoints;
 
       if (stateTex) {
         stateTex.destroy();

@@ -358,3 +358,265 @@ test('filter() followed by unfilter() maintains filteredPoints semantics', async
 
   scatterplot.destroy();
 });
+
+test('lassoSelect() cannot select points that are filtered out', async () => {
+  const { scaleLinear } = await import('d3-scale');
+
+  const scatterplot = createScatterplot({
+    canvas: createCanvas(),
+    xScale: scaleLinear().domain([0, 100]),
+    yScale: scaleLinear().domain([0, 100]),
+  });
+
+  const points = [
+    [-0.8, -0.8],
+    [0.8, 0.8],
+    [0.8, -0.8],
+    [-0.8, 0.8],
+    [0, 0],
+  ];
+
+  await scatterplot.draw(points);
+
+  await scatterplot.filter([0, 1, 2]);
+  await wait(0);
+
+  expect(scatterplot.get('isPointsFiltered')).toBe(true);
+  expect(hasSameElements(scatterplot.get('filteredPoints'), [0, 1, 2])).toBe(true);
+
+  let selectedPoints = [];
+  const selectHandler = ({ points: newSelectedPoints }) => {
+    selectedPoints = [...newSelectedPoints];
+  };
+  scatterplot.subscribe('select', selectHandler);
+
+  scatterplot.lassoSelect([
+    [0, 0],
+    [100, 0],
+    [100, 100],
+    [0, 100],
+  ]);
+
+  await wait(0);
+
+  expect(hasSameElements(selectedPoints, [0, 1, 2])).toBe(true);
+  expect(selectedPoints).not.toContain(3);
+  expect(selectedPoints).not.toContain(4);
+
+  scatterplot.destroy();
+});
+
+test('lassoSelect() with isGl: true cannot select points that are filtered out', async () => {
+  const scatterplot = createScatterplot({ canvas: createCanvas() });
+
+  const points = [
+    [-0.8, -0.8],
+    [0.8, 0.8],
+    [0.8, -0.8],
+    [-0.8, 0.8],
+    [0, 0],
+  ];
+
+  await scatterplot.draw(points);
+
+  await scatterplot.filter([0, 1, 2]);
+  await wait(0);
+
+  expect(scatterplot.get('isPointsFiltered')).toBe(true);
+
+  let selectedPoints = [];
+  const selectHandler = ({ points: newSelectedPoints }) => {
+    selectedPoints = [...newSelectedPoints];
+  };
+  scatterplot.subscribe('select', selectHandler);
+
+  scatterplot.lassoSelect(
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ],
+    { isGl: true }
+  );
+
+  await wait(0);
+
+  expect(hasSameElements(selectedPoints, [0, 1, 2])).toBe(true);
+  expect(selectedPoints).not.toContain(3);
+  expect(selectedPoints).not.toContain(4);
+
+  scatterplot.destroy();
+});
+
+test('unfilter() restores interaction capabilities', async () => {
+  const { scaleLinear } = await import('d3-scale');
+
+  const scatterplot = createScatterplot({
+    canvas: createCanvas(),
+    xScale: scaleLinear().domain([0, 100]),
+    yScale: scaleLinear().domain([0, 100]),
+  });
+
+  const points = [
+    [-0.8, -0.8],
+    [0.8, 0.8],
+    [0.8, -0.8],
+    [-0.8, 0.8],
+    [0, 0],
+  ];
+
+  await scatterplot.draw(points);
+
+  await scatterplot.filter([0, 1, 2]);
+  await wait(0);
+
+  scatterplot.select([3, 4]);
+  await wait(0);
+  expect(scatterplot.get('selectedPoints').length).toBe(0);
+
+  scatterplot.hover(3);
+  await wait(0);
+  expect(scatterplot.get('hoveredPoint')).toBe(undefined);
+
+  await scatterplot.unfilter();
+  await wait(0);
+
+  expect(scatterplot.get('isPointsFiltered')).toBe(false);
+
+  scatterplot.select([3, 4]);
+  await wait(0);
+  expect(hasSameElements(scatterplot.get('selectedPoints'), [3, 4])).toBe(true);
+
+  scatterplot.hover(3);
+  await wait(0);
+  expect(scatterplot.get('hoveredPoint')).toBe(3);
+
+  scatterplot.destroy();
+});
+
+test('after draw with preventFilterReset, pointsInView matches filteredPoints when all points are in view', async () => {
+  const scatterplot = createScatterplot({ canvas: createCanvas() });
+
+  const filteredPoints = [0, 1, 2];
+
+  const points = [
+    [0, 0],
+    [0.9, 0.9],
+    [0.9, -0.9],
+    [-0.9, -0.9],
+    [-0.9, 0.9],
+  ];
+
+  await scatterplot.draw(points);
+
+  await scatterplot.filter(filteredPoints);
+  await wait(0);
+
+  expect(scatterplot.get('isPointsFiltered')).toBe(true);
+  expect(hasSameElements(scatterplot.get('filteredPoints'), filteredPoints)).toBe(true);
+  expect(hasSameElements(scatterplot.get('pointsInView'), filteredPoints)).toBe(true);
+
+  await scatterplot.draw([...points], { preventFilterReset: true });
+  await wait(0);
+
+  expect(scatterplot.get('isPointsFiltered')).toBe(true);
+  expect(hasSameElements(scatterplot.get('filteredPoints'), filteredPoints)).toBe(true);
+
+  const pointsInView = scatterplot.get('pointsInView');
+  expect(hasSameElements(pointsInView, filteredPoints)).toBe(true);
+  expect(pointsInView).not.toContain(3);
+  expect(pointsInView).not.toContain(4);
+
+  scatterplot.destroy();
+});
+
+test('getPointsInView() respects filter state', async () => {
+  const scatterplot = createScatterplot({ canvas: createCanvas() });
+
+  const points = [
+    [0, 0],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ];
+
+  await scatterplot.draw(points);
+
+  expect(hasSameElements(scatterplot.get('pointsInView'), [0, 1, 2, 3, 4])).toBe(true);
+
+  await scatterplot.filter([0, 1, 2]);
+  await wait(0);
+
+  expect(hasSameElements(scatterplot.get('pointsInView'), [0, 1, 2])).toBe(true);
+  expect(scatterplot.get('pointsInView')).not.toContain(3);
+  expect(scatterplot.get('pointsInView')).not.toContain(4);
+
+  await scatterplot.unfilter();
+  await wait(0);
+
+  expect(hasSameElements(scatterplot.get('pointsInView'), [0, 1, 2, 3, 4])).toBe(true);
+
+  scatterplot.destroy();
+});
+
+test('after filter, select() with merge option still skips filtered out points', async () => {
+  const scatterplot = createScatterplot({ canvas: createCanvas() });
+
+  const points = [
+    [0, 0],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ];
+
+  await scatterplot.draw(points);
+
+  scatterplot.select([0]);
+  await wait(0);
+  expect(hasSameElements(scatterplot.get('selectedPoints'), [0])).toBe(true);
+
+  await scatterplot.filter([0, 1, 2]);
+  await wait(0);
+
+  scatterplot.select([1, 3, 4], { merge: true });
+  await wait(0);
+
+  expect(hasSameElements(scatterplot.get('selectedPoints'), [0, 1])).toBe(true);
+  expect(scatterplot.get('selectedPoints')).not.toContain(3);
+  expect(scatterplot.get('selectedPoints')).not.toContain(4);
+
+  scatterplot.destroy();
+});
+
+test('after filter, select() with remove option still skips filtered out points', async () => {
+  const scatterplot = createScatterplot({ canvas: createCanvas() });
+
+  const points = [
+    [0, 0],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ];
+
+  await scatterplot.draw(points);
+
+  scatterplot.select([0, 1, 2, 3]);
+  await wait(0);
+  expect(hasSameElements(scatterplot.get('selectedPoints'), [0, 1, 2, 3])).toBe(true);
+
+  await scatterplot.filter([0, 1, 2]);
+  await wait(0);
+
+  expect(hasSameElements(scatterplot.get('selectedPoints'), [0, 1, 2])).toBe(true);
+
+  scatterplot.select([2, 3], { remove: true });
+  await wait(0);
+
+  expect(hasSameElements(scatterplot.get('selectedPoints'), [0, 1])).toBe(true);
+
+  scatterplot.destroy();
+});
