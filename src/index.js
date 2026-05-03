@@ -121,6 +121,7 @@ import {
   W_NAMES,
   Z_NAMES,
 } from './constants.js';
+import createFilterManager from './filter-manager/index.js';
 import createKdbush from './kdbush.js';
 import createLassoManager from './lasso-manager/index.js';
 import POINT_FS from './point.fs';
@@ -373,6 +374,8 @@ const createScatterplot = (
   let isPointsFiltered = false;
   /** @type{Set<number>} */
   const filteredPointsSet = new Set();
+  /** @type{ReturnType<createFilterManager>} */
+  let filterManager;
   let points = [];
   let numPoints = 0;
   let numPointsInView = 0;
@@ -2111,6 +2114,9 @@ const createScatterplot = (
           spatialIndex = newSearchIndex;
           points = newPoints;
 
+          // Update filter manager stats when points change
+          filterManager.updateStats();
+
           isPointsDrawn = true;
         })
         .then(resolve);
@@ -2450,6 +2456,51 @@ const createScatterplot = (
         finish();
       }
     });
+  };
+
+  /**
+   * Preview filter effect without applying it
+   * @param {import('./types').FilterCondition[]} conditions - Filter conditions
+   * @param {import('./types').FilterPreviewOptions} [options] - Preview options
+   * @returns {Promise<import('./types').FilterPreviewResult>} Preview result
+   */
+  const filterPreview = async (conditions, options = {}) => {
+    if (isDestroyed) {
+      return Promise.reject(new Error(ERROR_INSTANCE_IS_DESTROYED));
+    }
+    return filterManager.preview(conditions, options);
+  };
+
+  /**
+   * Apply the current previewed filter
+   * @param {import('./types').ScatterplotMethodOptions['filter']} [options]
+   * @returns {Promise<{ points: number[]; stats: import('./types').FilterPreviewStats | null }>}
+   */
+  const applyFilterPreview = async (options = {}) => {
+    if (isDestroyed) {
+      return Promise.reject(new Error(ERROR_INSTANCE_IS_DESTROYED));
+    }
+
+    const result = filterManager.apply();
+
+    if (!result || !result.indices || result.indices.length === 0) {
+      return result;
+    }
+
+    await filter(result.indices, options);
+    return result;
+  };
+
+  /**
+   * Cancel the current filter preview
+   * @param {import('./types').ScatterplotMethodOptions['preventEvent']} [options]
+   * @returns {boolean} Whether a preview was active and was cancelled
+   */
+  const cancelFilterPreview = (options = {}) => {
+    if (isDestroyed) {
+      return false;
+    }
+    return filterManager.cancel(options);
   };
 
   const getPointsInView = () =>
@@ -3834,6 +3885,18 @@ const createScatterplot = (
       return { ...actionKeyMap };
     }
 
+    if (property === 'filterPreviewStats') {
+      return filterManager.getPreviewStats();
+    }
+
+    if (property === 'isFilterPreviewActive') {
+      return filterManager.isPreviewActive();
+    }
+
+    if (property === 'filterStats') {
+      return filterManager.getStats();
+    }
+
     return undefined;
   };
 
@@ -4417,6 +4480,16 @@ const createScatterplot = (
     colorTex = createColorTexture();
     encodingTex = createEncodingTexture();
 
+    // Initialize filter manager
+    filterManager = createFilterManager({
+      pubSub,
+      getPoints: () => points,
+      getColorBy: () => colorBy,
+      getSizeBy: () => sizeBy,
+      getValueZDataType: () => valueZDataType,
+      getValueWDataType: () => valueWDataType,
+    });
+
     // Set dimensions
     const whenSet = set({
       backgroundImage,
@@ -4623,6 +4696,9 @@ const createScatterplot = (
     draw: publicDraw,
     drawAnnotations,
     filter,
+    filterPreview,
+    applyFilterPreview,
+    cancelFilterPreview,
     get,
     getScreenPosition,
     hover,
